@@ -1,0 +1,49 @@
+name: Continuous Deployment
+
+on:
+  push:
+    branches: [ "main", "feature-cd-github" ]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout du code
+      uses: actions/checkout@v4
+
+    - name: Configurer Java
+      uses: actions/setup-java@v4
+      with:
+        distribution: 'temurin'
+        java-version: '21'
+
+    - name: Démarrer Minikube sur GitHub Actions
+      run: |
+        curl -LO https://storage.googleapis.com/minikube/releases/latest/minikube-linux-amd64
+        sudo install minikube-linux-amd64 /usr/local/bin/minikube
+        minikube start --driver=docker
+
+    - name: Configurer l'environnement Docker de Minikube
+      run: |
+        # Cette commande force GitHub à utiliser le démon Docker interne de Minikube
+        eval $(minikube -p minikube docker-env)
+
+    - name: Build de l'image Docker en local sur Minikube
+      run: |
+        # On se déplace dans le dossier MyService et on build l'image directement dans Minikube
+        cd MyService
+        docker build -t maximebln/nomimagedocker:v1 .
+
+    - name: Déployer l'application dans Kubernetes
+      run: |
+        # Application des fichiers de configuration YAML que tu as créés
+        kubectl apply -f k8s/myservice-deployment.yml
+        kubectl apply -f k8s/myservice-loadbalancing-service.yml
+
+    - name: Vérifier l'état du déploiement
+      run: |
+        # Attente et affichage pour le prof que tout est bien au vert
+        kubectl rollout status deployment/myservice-deployment
+        kubectl get pods
+        kubectl get services
